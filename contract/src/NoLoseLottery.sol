@@ -65,11 +65,47 @@ contract NoLoseLottery is ReentrancyGuard, VRFConsumerBaseV2Plus, AutomationComp
         lastAccumulatorUpdate = block.timestamp;
     }
 
-    // ─── Internal helpers (stubs — implemented in later tasks) ──────────────
+    // ─── Internal helpers ───────────────────────────────────────────────────
 
-    function _updateAccumulator() internal {}
-    function _lockPendingTickets(address user) internal {}
+    function _updateAccumulator() internal {
+        uint256 elapsed = block.timestamp - lastAccumulatorUpdate;
+        if (elapsed > 0 && totalDeposited > 0) {
+            accumulatedTicketsPerUSDC += elapsed * PRECISION;
+        }
+        lastAccumulatorUpdate = block.timestamp;
+    }
+
+    function _lockPendingTickets(address user) internal {
+        uint256 earned = (accumulatedTicketsPerUSDC - ticketSnapshot[user]) * deposits[user] / PRECISION;
+        pendingTickets[user] += earned;
+        ticketSnapshot[user] = accumulatedTicketsPerUSDC;
+    }
+
     function _removeDepositor(address user) internal {}
+
+    // ─── External mutators ──────────────────────────────────────────────────
+
+    function deposit(uint256 amount) external nonReentrant {
+        require(amount > 0, "Amount must be > 0");
+
+        _updateAccumulator();
+        _lockPendingTickets(msg.sender);
+
+        usdc.safeTransferFrom(msg.sender, address(this), amount);
+
+        if (deposits[msg.sender] == 0) {
+            _depositorIndex[msg.sender] = depositors.length + 1;
+            depositors.push(msg.sender);
+        }
+
+        deposits[msg.sender] += amount;
+        totalDeposited += amount;
+
+        usdc.approve(address(aavePool), amount);
+        aavePool.supply(address(usdc), amount, address(this), 0);
+
+        emit Deposited(msg.sender, amount);
+    }
 
     // ─── View functions (stubs) ─────────────────────────────────────────────
 
