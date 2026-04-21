@@ -139,11 +139,36 @@ contract NoLoseLottery is ReentrancyGuard, VRFConsumerBaseV2Plus, AutomationComp
         emit Withdrawn(msg.sender, amount);
     }
 
-    // ─── View functions (stubs) ─────────────────────────────────────────────
+    // ─── View functions ─────────────────────────────────────────────────────
 
-    function getPrizePool() external view returns (uint256) { return 0; }
-    function getUserTickets(address) external view returns (uint256) { return 0; }
-    function getTotalTickets() external view returns (uint256) { return 0; }
+    function getPrizePool() external view returns (uint256) {
+        uint256 aUsdcBalance = aUsdc.balanceOf(address(this));
+        return aUsdcBalance > totalDeposited ? aUsdcBalance - totalDeposited : 0;
+    }
+
+    function getUserTickets(address user) external view returns (uint256) {
+        uint256 currentAccumulator = _currentAccumulator();
+        return pendingTickets[user]
+            + (currentAccumulator - ticketSnapshot[user]) * deposits[user] / PRECISION;
+    }
+
+    function getTotalTickets() external view returns (uint256) {
+        uint256 currentAccumulator = _currentAccumulator();
+        uint256 total = 0;
+        uint256 n = depositors.length;
+        for (uint256 i = 0; i < n; i++) {
+            address d = depositors[i];
+            total += pendingTickets[d] + (currentAccumulator - ticketSnapshot[d]) * deposits[d] / PRECISION;
+        }
+        return total;
+    }
+
+    /// @dev Read-only version of _updateAccumulator — does not write state.
+    function _currentAccumulator() internal view returns (uint256) {
+        if (totalDeposited == 0) return accumulatedTicketsPerUSDC;
+        uint256 elapsed = block.timestamp - lastAccumulatorUpdate;
+        return accumulatedTicketsPerUSDC + elapsed * PRECISION;
+    }
 
     // ─── AutomationCompatibleInterface ──────────────────────────────────────
 

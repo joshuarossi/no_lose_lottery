@@ -204,4 +204,68 @@ contract NoLoseLotteryTest is Test {
         vm.prank(alice);
         lottery.withdraw(100e6);
     }
+
+    // ─── View function tests ────────────────────────────────────────────────────
+
+    function test_GetUserTickets_ProportionalToTime() public {
+        _mintAndApprove(alice, 1000e6);
+        vm.prank(alice);
+        lottery.deposit(1000e6);
+
+        // Zero tickets immediately after deposit
+        assertEq(lottery.getUserTickets(alice), 0);
+
+        // Advance 1 hour
+        vm.warp(block.timestamp + 1 hours);
+
+        // 1000 USDC × 3600 seconds = 3_600_000_000_000 ticket units
+        // Formula: elapsed * PRECISION * deposits / PRECISION = elapsed * deposits
+        uint256 expected = 3600 * 1000e6;
+        assertEq(lottery.getUserTickets(alice), expected);
+    }
+
+    function test_GetTotalTickets_SumsAllDepositors() public {
+        _mintAndApprove(alice, 1000e6);
+        _mintAndApprove(bob, 2000e6);
+
+        vm.prank(alice);
+        lottery.deposit(1000e6);
+        vm.prank(bob);
+        lottery.deposit(2000e6);
+
+        vm.warp(block.timestamp + 1 hours);
+
+        uint256 aliceTickets = lottery.getUserTickets(alice);
+        uint256 bobTickets = lottery.getUserTickets(bob);
+        assertEq(lottery.getTotalTickets(), aliceTickets + bobTickets);
+    }
+
+    function test_GetPrizePool_ReturnsYieldOnly() public {
+        _mintAndApprove(alice, 1000e6);
+        vm.prank(alice);
+        lottery.deposit(1000e6);
+
+        // No yield yet
+        assertEq(lottery.getPrizePool(), 0);
+
+        // Simulate 50 USDC yield: fund the pool contract with USDC so
+        // withdraw can cover it, then mint aUSDC to lottery
+        usdc.mint(address(aavePool), 50e6);
+        aavePool.addYield(address(lottery), 50e6);
+
+        assertEq(lottery.getPrizePool(), 50e6);
+    }
+
+    function test_GetUserTickets_ZeroAfterWithdraw() public {
+        _mintAndApprove(alice, 500e6);
+        vm.prank(alice);
+        lottery.deposit(500e6);
+
+        vm.warp(block.timestamp + 12 hours);
+
+        vm.prank(alice);
+        lottery.withdraw(100e6); // partial — forfeits all tickets
+
+        assertEq(lottery.getUserTickets(alice), 0);
+    }
 }
