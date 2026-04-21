@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
+import {VRFConsumerBaseV2Plus} from "@chainlink/contracts/src/v0.8/vrf/dev/VRFConsumerBaseV2Plus.sol";
+import {VRFV2PlusClient} from "@chainlink/contracts/src/v0.8/vrf/dev/libraries/VRFV2PlusClient.sol";
+import {AutomationCompatibleInterface} from "@chainlink/contracts/src/v0.8/automation/interfaces/AutomationCompatibleInterface.sol";
+import {IPool} from "./interfaces/IPool.sol";
+
+// VRFConsumerBaseV2Plus inherits ConfirmedOwner, which provides owner(), transferOwnership(),
+// and acceptOwnership(). We do NOT also inherit OZ Ownable to avoid conflicts.
+contract NoLoseLottery is ReentrancyGuard, VRFConsumerBaseV2Plus, AutomationCompatibleInterface {
+    using SafeERC20 for IERC20;
+
+    uint256 private constant PRECISION = 1e18;
+    uint256 public constant DRAW_INTERVAL = 7 days;
+    uint16 private constant REQUEST_CONFIRMATIONS = 3;
+    uint32 private constant CALLBACK_GAS_LIMIT = 2_000_000;
+    uint32 private constant NUM_WORDS = 1;
+
+    IERC20 public immutable usdc;
+    IERC20 public immutable aUsdc;
+    IPool public immutable aavePool;
+    bytes32 public immutable keyHash;
+    uint256 public immutable subscriptionId;
+
+    // Deposits
+    mapping(address => uint256) public deposits;
+    uint256 public totalDeposited;
+    address[] public depositors;
+    mapping(address => uint256) private _depositorIndex; // 1-indexed; 0 = not present
+
+    // Time-weighted ticket accumulator
+    uint256 public accumulatedTicketsPerUSDC;
+    uint256 public lastAccumulatorUpdate;
+    mapping(address => uint256) public ticketSnapshot;
+    mapping(address => uint256) public pendingTickets;
+
+    // Draw state
+    uint256 public lastDrawTimestamp;
+    uint256 public pendingRequestId;
+
+    event Deposited(address indexed user, uint256 amount);
+    event Withdrawn(address indexed user, uint256 amount);
+    event DrawRequested(uint256 indexed requestId);
+    event DrawCompleted(uint256 indexed requestId, address indexed winner, uint256 prize);
+    event DrawSkipped(uint256 indexed requestId);
+
+    constructor(
+        address vrfCoordinator,
+        bytes32 _keyHash,
+        uint256 _subscriptionId,
+        address _usdc,
+        address _aUsdc,
+        address _aavePool
+    ) VRFConsumerBaseV2Plus(vrfCoordinator) {
+        keyHash = _keyHash;
+        subscriptionId = _subscriptionId;
+        usdc = IERC20(_usdc);
+        aUsdc = IERC20(_aUsdc);
+        aavePool = IPool(_aavePool);
+        lastDrawTimestamp = block.timestamp;
+        lastAccumulatorUpdate = block.timestamp;
+    }
+
+    // ─── Internal helpers (stubs — implemented in later tasks) ──────────────
+
+    function _updateAccumulator() internal {}
+    function _lockPendingTickets(address user) internal {}
+    function _removeDepositor(address user) internal {}
+
+    // ─── View functions (stubs) ─────────────────────────────────────────────
+
+    function getPrizePool() external view returns (uint256) { return 0; }
+    function getUserTickets(address) external view returns (uint256) { return 0; }
+    function getTotalTickets() external view returns (uint256) { return 0; }
+
+    // ─── AutomationCompatibleInterface ──────────────────────────────────────
+
+    function checkUpkeep(bytes calldata) external view override returns (bool upkeepNeeded, bytes memory performData) {
+        return (false, "");
+    }
+
+    function performUpkeep(bytes calldata) external override {}
+
+    // ─── VRF callback stub ──────────────────────────────────────────────────
+
+    function fulfillRandomWords(uint256, uint256[] calldata) internal override {}
+}
