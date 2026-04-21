@@ -436,4 +436,108 @@ contract NoLoseLotteryTest is Test {
 
         _fulfillDraw(requestId, 0);
     }
+
+    // ─── Edge case tests ────────────────────────────────────────────────────────
+
+    function test_Draw_SkippedWhenNoDepositors() public {
+        vm.warp(block.timestamp + 7 days + 1);
+        lottery.performUpkeep("");
+        uint256 requestId = lottery.pendingRequestId();
+
+        uint256[] memory words = new uint256[](1);
+        words[0] = 0;
+
+        vm.expectEmit(true, false, false, false);
+        emit NoLoseLottery.DrawSkipped(requestId);
+
+        vrfCoordinator.fulfillRandomWords(address(lottery), requestId, words);
+
+        // Timestamp still advances so next draw can be scheduled
+        assertEq(lottery.lastDrawTimestamp(), block.timestamp);
+        assertEq(lottery.pendingRequestId(), 0);
+    }
+
+    function test_Draw_NoPrizeWhenNoYield() public {
+        _mintAndApprove(alice, 100e6);
+        vm.prank(alice);
+        lottery.deposit(100e6);
+
+        vm.warp(block.timestamp + 1 days);
+        uint256 requestId = _triggerDraw();
+
+        // No yield added — prize should be 0, DrawCompleted not emitted
+        vm.recordLogs();
+        _fulfillDraw(requestId, 0);
+
+        // Only check that alice didn't receive unexpected funds
+        assertEq(usdc.balanceOf(alice), 0);
+    }
+
+    function test_Draw_PrizeAccumulatesIfSkipped() public {
+        // First draw with no depositors — prize not awarded
+        usdc.mint(address(aavePool), 50e6);
+        aavePool.addYield(address(lottery), 50e6);
+
+        vm.warp(block.timestamp + 7 days + 1);
+        lottery.performUpkeep("");
+        uint256 requestId = lottery.pendingRequestId();
+        uint256[] memory words = new uint256[](1);
+        words[0] = 0;
+        vrfCoordinator.fulfillRandomWords(address(lottery), requestId, words);
+
+        // Second draw: alice deposits, prize pool still contains the 50 USDC yield
+        _mintAndApprove(alice, 100e6);
+        vm.prank(alice);
+        lottery.deposit(100e6);
+
+        vm.warp(block.timestamp + 7 days + 1);
+        requestId = _triggerDraw();
+        _fulfillDraw(requestId, 0);
+
+        assertEq(usdc.balanceOf(alice), 50e6);
+    }
+
+    function test_MultipleDepositors_SwapAndPopIntegrity() public {
+        address carol = makeAddr("carol");
+
+        _mintAndApprove(alice, 100e6);
+        _mintAndApprove(bob, 100e6);
+        usdc.mint(carol, 100e6);
+        vm.prank(carol);
+        usdc.approve(address(lottery), 100e6);
+
+        vm.prank(alice); lottery.deposit(100e6);
+        vm.prank(bob);   lottery.deposit(100e6);
+        vm.prank(carol); lottery.deposit(100e6);
+
+        // Remove middle depositor (bob)
+        vm.prank(bob);
+        lottery.withdraw(100e6);
+
+        // Remaining depositors: alice and carol (order may vary due to swap-and-pop)
+        address d0 = lottery.depositors(0);
+        address d1 = lottery.depositors(1);
+        assertTrue((d0 == alice || d0 == carol) && (d1 == alice || d1 == carol));
+        assertTrue(d0 != d1);
+
+        // Array length must be 2
+        vm.expectRevert();
+        lottery.depositors(2);
+    }
+
+    function test_Fuzz_DepositWithdraw(uint96 amount) public {
+        vm.assume(amount > 0);
+        usdc.mint(alice, amount);
+        vm.prank(alice);
+        usdc.approve(address(lottery), amount);
+
+        vm.prank(alice);
+        lottery.deposit(amount);
+
+        vm.prank(alice);
+        lottery.withdraw(amount);
+
+        assertEq(usdc.balanceOf(alice), amount);
+        assertEq(lottery.totalDeposited(), 0);
+    }
 }
