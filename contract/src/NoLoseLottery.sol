@@ -172,11 +172,36 @@ contract NoLoseLottery is ReentrancyGuard, VRFConsumerBaseV2Plus, AutomationComp
 
     // ─── AutomationCompatibleInterface ──────────────────────────────────────
 
-    function checkUpkeep(bytes calldata) external view override returns (bool upkeepNeeded, bytes memory performData) {
-        return (false, "");
+    function checkUpkeep(bytes calldata)
+        external
+        view
+        override
+        returns (bool upkeepNeeded, bytes memory)
+    {
+        upkeepNeeded = block.timestamp >= lastDrawTimestamp + DRAW_INTERVAL
+            && pendingRequestId == 0;
     }
 
-    function performUpkeep(bytes calldata) external override {}
+    function performUpkeep(bytes calldata) external override {
+        require(block.timestamp >= lastDrawTimestamp + DRAW_INTERVAL, "Too early");
+        require(pendingRequestId == 0, "Draw already pending");
+
+        uint256 requestId = s_vrfCoordinator.requestRandomWords(
+            VRFV2PlusClient.RandomWordsRequest({
+                keyHash: keyHash,
+                subId: subscriptionId,
+                requestConfirmations: REQUEST_CONFIRMATIONS,
+                callbackGasLimit: CALLBACK_GAS_LIMIT,
+                numWords: NUM_WORDS,
+                extraArgs: VRFV2PlusClient._argsToBytes(
+                    VRFV2PlusClient.ExtraArgsV1({nativePayment: false})
+                )
+            })
+        );
+
+        pendingRequestId = requestId;
+        emit DrawRequested(requestId);
+    }
 
     // ─── VRF callback stub ──────────────────────────────────────────────────
 

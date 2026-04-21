@@ -268,4 +268,48 @@ contract NoLoseLotteryTest is Test {
 
         assertEq(lottery.getUserTickets(alice), 0);
     }
+
+    // ─── Chainlink Automation tests ─────────────────────────────────────────────
+
+    function test_CheckUpkeep_FalseBeforeInterval() public view {
+        (bool needed,) = lottery.checkUpkeep("");
+        assertFalse(needed);
+    }
+
+    function test_CheckUpkeep_TrueAfterInterval() public {
+        vm.warp(block.timestamp + 7 days + 1);
+        (bool needed,) = lottery.checkUpkeep("");
+        assertTrue(needed);
+    }
+
+    function test_CheckUpkeep_FalseWhenDrawPending() public {
+        vm.warp(block.timestamp + 7 days + 1);
+        lottery.performUpkeep("");
+        (bool needed,) = lottery.checkUpkeep("");
+        assertFalse(needed);
+    }
+
+    function test_PerformUpkeep_RequestsVRF() public {
+        vm.warp(block.timestamp + 7 days + 1);
+
+        vm.expectEmit(false, false, false, false);
+        emit NoLoseLottery.DrawRequested(1);
+
+        lottery.performUpkeep("");
+
+        assertEq(lottery.pendingRequestId(), 1);
+    }
+
+    function test_PerformUpkeep_RevertsIfTooEarly() public {
+        vm.expectRevert();
+        lottery.performUpkeep("");
+    }
+
+    function test_PerformUpkeep_RevertsIfDrawAlreadyPending() public {
+        vm.warp(block.timestamp + 7 days + 1);
+        lottery.performUpkeep("");
+
+        vm.expectRevert();
+        lottery.performUpkeep("");
+    }
 }
