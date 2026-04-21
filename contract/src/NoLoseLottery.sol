@@ -81,7 +81,17 @@ contract NoLoseLottery is ReentrancyGuard, VRFConsumerBaseV2Plus, AutomationComp
         ticketSnapshot[user] = accumulatedTicketsPerUSDC;
     }
 
-    function _removeDepositor(address user) internal {}
+    function _removeDepositor(address user) internal {
+        uint256 idx = _depositorIndex[user] - 1;
+        uint256 lastIdx = depositors.length - 1;
+        if (idx != lastIdx) {
+            address last = depositors[lastIdx];
+            depositors[idx] = last;
+            _depositorIndex[last] = idx + 1;
+        }
+        depositors.pop();
+        _depositorIndex[user] = 0;
+    }
 
     // ─── External mutators ──────────────────────────────────────────────────
 
@@ -105,6 +115,28 @@ contract NoLoseLottery is ReentrancyGuard, VRFConsumerBaseV2Plus, AutomationComp
         aavePool.supply(address(usdc), amount, address(this), 0);
 
         emit Deposited(msg.sender, amount);
+    }
+
+    function withdraw(uint256 amount) external nonReentrant {
+        require(amount > 0, "Amount must be > 0");
+        require(deposits[msg.sender] >= amount, "Insufficient balance");
+
+        _updateAccumulator();
+
+        // Any withdrawal forfeits all accumulated tickets
+        pendingTickets[msg.sender] = 0;
+        ticketSnapshot[msg.sender] = accumulatedTicketsPerUSDC;
+
+        deposits[msg.sender] -= amount;
+        totalDeposited -= amount;
+
+        if (deposits[msg.sender] == 0) {
+            _removeDepositor(msg.sender);
+        }
+
+        aavePool.withdraw(address(usdc), amount, msg.sender);
+
+        emit Withdrawn(msg.sender, amount);
     }
 
     // ─── View functions (stubs) ─────────────────────────────────────────────

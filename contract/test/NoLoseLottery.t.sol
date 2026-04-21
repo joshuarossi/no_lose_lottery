@@ -124,4 +124,84 @@ contract NoLoseLotteryTest is Test {
         vm.expectRevert();
         lottery.deposit(0);
     }
+
+    // ─── Withdraw tests ─────────────────────────────────────────────────────────
+
+    function test_Withdraw_ReturnsUsdcToUser() public {
+        uint256 amount = 500e6;
+        _mintAndApprove(alice, amount);
+        vm.prank(alice);
+        lottery.deposit(amount);
+
+        vm.prank(alice);
+        lottery.withdraw(amount);
+
+        assertEq(usdc.balanceOf(alice), amount);
+        assertEq(lottery.deposits(alice), 0);
+        assertEq(lottery.totalDeposited(), 0);
+    }
+
+    function test_Withdraw_Partial_KeepsRemainder() public {
+        _mintAndApprove(alice, 500e6);
+        vm.prank(alice);
+        lottery.deposit(500e6);
+
+        vm.prank(alice);
+        lottery.withdraw(200e6);
+
+        assertEq(lottery.deposits(alice), 300e6);
+        assertEq(lottery.totalDeposited(), 300e6);
+        assertEq(usdc.balanceOf(alice), 200e6);
+    }
+
+    function test_Withdraw_ForfeitsAllTickets() public {
+        _mintAndApprove(alice, 1000e6);
+        vm.prank(alice);
+        lottery.deposit(1000e6);
+
+        // Advance time so alice accumulates tickets
+        vm.warp(block.timestamp + 1 days);
+
+        // Partial withdraw — all tickets forfeited
+        vm.prank(alice);
+        lottery.withdraw(100e6);
+
+        assertEq(lottery.pendingTickets(alice), 0);
+        // Snapshot must equal current accumulator so future accrual starts from zero
+        assertEq(lottery.ticketSnapshot(alice), lottery.accumulatedTicketsPerUSDC());
+    }
+
+    function test_Withdraw_Full_RemovesFromDepositors() public {
+        _mintAndApprove(alice, 100e6);
+        vm.prank(alice);
+        lottery.deposit(100e6);
+
+        vm.prank(alice);
+        lottery.withdraw(100e6);
+
+        vm.expectRevert();
+        lottery.depositors(0);
+    }
+
+    function test_Withdraw_RevertsOnInsufficientBalance() public {
+        _mintAndApprove(alice, 100e6);
+        vm.prank(alice);
+        lottery.deposit(100e6);
+
+        vm.prank(alice);
+        vm.expectRevert();
+        lottery.withdraw(200e6);
+    }
+
+    function test_Withdraw_EmitsEvent() public {
+        _mintAndApprove(alice, 100e6);
+        vm.prank(alice);
+        lottery.deposit(100e6);
+
+        vm.expectEmit(true, false, false, true);
+        emit NoLoseLottery.Withdrawn(alice, 100e6);
+
+        vm.prank(alice);
+        lottery.withdraw(100e6);
+    }
 }
