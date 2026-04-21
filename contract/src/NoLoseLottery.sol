@@ -203,7 +203,57 @@ contract NoLoseLottery is ReentrancyGuard, VRFConsumerBaseV2Plus, AutomationComp
         emit DrawRequested(requestId);
     }
 
-    // ─── VRF callback stub ──────────────────────────────────────────────────
+    // ─── VRF callback ───────────────────────────────────────────────────────
 
-    function fulfillRandomWords(uint256, uint256[] calldata) internal override {}
+    function fulfillRandomWords(uint256 requestId, uint256[] calldata randomWords) internal override {
+        require(requestId == pendingRequestId, "Unknown request");
+
+        pendingRequestId = 0;
+        lastDrawTimestamp = block.timestamp;
+
+        _updateAccumulator();
+
+        uint256 n = depositors.length;
+        uint256[] memory ticketCounts = new uint256[](n);
+        uint256 totalTickets = 0;
+
+        for (uint256 i = 0; i < n; i++) {
+            address d = depositors[i];
+            uint256 tickets = pendingTickets[d]
+                + (accumulatedTicketsPerUSDC - ticketSnapshot[d]) * deposits[d] / PRECISION;
+            ticketCounts[i] = tickets;
+            totalTickets += tickets;
+        }
+
+        // Reset all ticket state for the next period
+        accumulatedTicketsPerUSDC = 0;
+        lastAccumulatorUpdate = block.timestamp;
+        for (uint256 i = 0; i < n; i++) {
+            pendingTickets[depositors[i]] = 0;
+            ticketSnapshot[depositors[i]] = 0;
+        }
+
+        if (totalTickets == 0) {
+            emit DrawSkipped(requestId);
+            return;
+        }
+
+        // Cumulative sum walk to find winner
+        uint256 winnerTicket = randomWords[0] % totalTickets;
+        address winner;
+        uint256 cumulative = 0;
+        for (uint256 i = 0; i < n; i++) {
+            cumulative += ticketCounts[i];
+            if (winnerTicket < cumulative) {
+                winner = depositors[i];
+                break;
+            }
+        }
+
+        uint256 prize = aUsdc.balanceOf(address(this)) - totalDeposited;
+        if (prize > 0 && winner != address(0)) {
+            aavePool.withdraw(address(usdc), prize, winner);
+            emit DrawCompleted(requestId, winner, prize);
+        }
+    }
 }

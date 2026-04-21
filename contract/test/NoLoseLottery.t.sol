@@ -312,4 +312,128 @@ contract NoLoseLotteryTest is Test {
         vm.expectRevert();
         lottery.performUpkeep("");
     }
+
+    // ─── VRF fulfillment tests ──────────────────────────────────────────────────
+
+    // Helper: advance to draw time, trigger automation, return requestId
+    function _triggerDraw() internal returns (uint256 requestId) {
+        vm.warp(block.timestamp + 7 days + 1);
+        lottery.performUpkeep("");
+        return lottery.pendingRequestId();
+    }
+
+    // Helper: simulate VRF callback with a chosen random word
+    function _fulfillDraw(uint256 requestId, uint256 randomWord) internal {
+        uint256[] memory words = new uint256[](1);
+        words[0] = randomWord;
+        vrfCoordinator.fulfillRandomWords(address(lottery), requestId, words);
+    }
+
+    function test_FulfillRandomWords_SendsPrizeToWinner() public {
+        // Alice deposits 1000 USDC, wait for yield to accrue
+        _mintAndApprove(alice, 1000e6);
+        vm.prank(alice);
+        lottery.deposit(1000e6);
+
+        vm.warp(block.timestamp + 1 days);
+
+        // Simulate 10 USDC yield
+        usdc.mint(address(aavePool), 10e6);
+        aavePool.addYield(address(lottery), 10e6);
+
+        uint256 requestId = _triggerDraw();
+        _fulfillDraw(requestId, 0); // any random word — alice is only depositor
+
+        assertEq(usdc.balanceOf(alice), 10e6);
+    }
+
+    function test_FulfillRandomWords_ResetsPendingRequestId() public {
+        _mintAndApprove(alice, 100e6);
+        vm.prank(alice);
+        lottery.deposit(100e6);
+
+        vm.warp(block.timestamp + 1 days);
+
+        uint256 requestId = _triggerDraw();
+        _fulfillDraw(requestId, 0);
+
+        assertEq(lottery.pendingRequestId(), 0);
+    }
+
+    function test_FulfillRandomWords_UpdatesLastDrawTimestamp() public {
+        _mintAndApprove(alice, 100e6);
+        vm.prank(alice);
+        lottery.deposit(100e6);
+
+        vm.warp(block.timestamp + 7 days + 1);
+        uint256 drawTime = block.timestamp;
+        lottery.performUpkeep("");
+        uint256 requestId = lottery.pendingRequestId();
+        _fulfillDraw(requestId, 0);
+
+        assertEq(lottery.lastDrawTimestamp(), drawTime);
+    }
+
+    function test_FulfillRandomWords_ResetsTickets() public {
+        _mintAndApprove(alice, 1000e6);
+        vm.prank(alice);
+        lottery.deposit(1000e6);
+
+        vm.warp(block.timestamp + 1 days);
+
+        uint256 requestId = _triggerDraw();
+        _fulfillDraw(requestId, 0);
+
+        assertEq(lottery.pendingTickets(alice), 0);
+        assertEq(lottery.ticketSnapshot(alice), 0);
+        assertEq(lottery.accumulatedTicketsPerUSDC(), 0);
+    }
+
+    function test_FulfillRandomWords_WinnerProportionalToDeposit() public {
+        // Alice has 1 USDC, Bob has 9 USDC — Bob should win ~90% of the time.
+        // We test deterministically: pick a random word that maps to Bob's range.
+        _mintAndApprove(alice, 1e6);
+        _mintAndApprove(bob, 9e6);
+
+        vm.prank(alice);
+        lottery.deposit(1e6);
+        vm.prank(bob);
+        lottery.deposit(9e6);
+
+        vm.warp(block.timestamp + 1 days);
+
+        usdc.mint(address(aavePool), 100e6);
+        aavePool.addYield(address(lottery), 100e6);
+
+        uint256 requestId = _triggerDraw();
+
+        // Elapsed since deposit = 1 day + 7 days + 1 sec = 691201 seconds.
+        // totalTickets = (alice: 1e6 * 691201) + (bob: 9e6 * 691201) = 10e6 * 691201
+        // Contract picks: winnerTicket = randomWord % totalTickets
+        // Alice's range: [0, 1e6 * 691201)
+        // Bob's range:   [1e6 * 691201, 10e6 * 691201)
+        // Choose 5e6 * 691201 — middle of Bob's range (< totalTickets so % is a no-op).
+        _fulfillDraw(requestId, 5e6 * 691201);
+
+        // Bob gets the prize
+        assertGt(usdc.balanceOf(bob), 0);
+        assertEq(usdc.balanceOf(alice), 0);
+    }
+
+    function test_FulfillRandomWords_EmitsDrawCompleted() public {
+        _mintAndApprove(alice, 100e6);
+        vm.prank(alice);
+        lottery.deposit(100e6);
+
+        vm.warp(block.timestamp + 1 days);
+        usdc.mint(address(aavePool), 5e6);
+        aavePool.addYield(address(lottery), 5e6);
+
+        uint256 requestId = _triggerDraw();
+
+        vm.expectEmit(true, true, false, true);
+        emit NoLoseLottery.DrawCompleted(requestId, alice, 5e6);
+
+        _fulfillDraw(requestId, 0);
+    }
 }
