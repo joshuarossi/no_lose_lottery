@@ -111,7 +111,10 @@ Replace `import Link from 'next/link'` → `import { Link } from 'react-router-d
 Same as Account — swap Link import, remove `'use client'`.
 
 **`src/components/PoolStats.tsx`**  
-Replace `import Link from 'next/link'` → `import { Link } from 'react-router-dom'`. Remove `'use client'`.
+Replace `import Link from 'next/link'` → `import { Link } from 'react-router-dom'`. Remove `'use client'` directive.
+
+**`src/components/DepositWithdraw.tsx`**, **`src/components/DrawHistory.tsx`**  
+Remove `'use client'` directive only — no other changes needed.
 
 **`tsconfig.json`**  
 Update for Vite: set `"target": "ES2020"`, `"useDefineForClassFields": true`, `"module": "ESNext"`, `"moduleResolution": "bundler"`, include `"types": ["vite/client"]`. Remove any Next.js plugin reference.
