@@ -1,5 +1,3 @@
-'use client';
-
 import { usePublicClient } from 'wagmi';
 import { useEffect, useState } from 'react';
 import { parseAbiItem } from 'viem';
