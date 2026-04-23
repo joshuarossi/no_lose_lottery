@@ -1,8 +1,6 @@
-'use client';
-
 import { useReadContract } from 'wagmi';
 import { ConnectButton } from '@rainbow-me/rainbowkit';
-import Link from 'next/link';
+import { Link } from 'react-router-dom';
 import { LOTTERY_ADDRESS, LOTTERY_ABI } from '@/lib/contract';
 import { formatUSDC, formatCountdown } from '@/lib/format';
 import { useEffect, useState } from 'react';
@@ -45,8 +43,8 @@ export function PoolStats() {
       <header className="flex justify-between items-center px-6 py-4 border-b border-gray-800">
         <h1 className="text-xl font-bold">No-Loss Lottery</h1>
         <nav className="flex gap-6 items-center">
-          <Link href="/account" className="text-gray-400 hover:text-white">Account</Link>
-          <Link href="/history" className="text-gray-400 hover:text-white">History</Link>
+          <Link to="/account" className="text-gray-400 hover:text-white">Account</Link>
+          <Link to="/history" className="text-gray-400 hover:text-white">History</Link>
           <ConnectButton />
         </nav>
       </header>
@@ -72,7 +70,7 @@ export function PoolStats() {
         </div>
 
         <Link
-          href="/account"
+          to="/account"
           className="mt-4 px-8 py-3 bg-indigo-600 hover:bg-indigo-500 rounded-lg font-semibold"
         >
           Deposit USDC
