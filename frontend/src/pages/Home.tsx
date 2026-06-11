@@ -1,4 +1,4 @@
-import { PoolStats } from '@/components/PoolStats';
+import { PoolStats } from '../components/PoolStats';
 
 export default function Home() {
   return <PoolStats />;

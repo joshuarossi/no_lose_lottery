@@ -1,7 +1,7 @@
 import { parseAbi } from 'viem';
 
-export const LOTTERY_ADDRESS = process.env.NEXT_PUBLIC_LOTTERY_ADDRESS as `0x${string}`;
-export const USDC_ADDRESS = process.env.NEXT_PUBLIC_USDC_ADDRESS as `0x${string}`;
+export const LOTTERY_ADDRESS = import.meta.env.VITE_LOTTERY_ADDRESS as `0x${string}`;
+export const USDC_ADDRESS = import.meta.env.VITE_USDC_ADDRESS as `0x${string}`;
 
 export const LOTTERY_ABI = parseAbi([
   'function deposit(uint256 amount) external',

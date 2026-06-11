@@ -1,5 +1,4 @@
-'use client';
-
+import type { ReactNode } from 'react';
 import { RainbowKitProvider, getDefaultConfig } from '@rainbow-me/rainbowkit';
 import { WagmiProvider } from 'wagmi';
 import { mainnet } from 'wagmi/chains';
@@ -8,14 +7,13 @@ import '@rainbow-me/rainbowkit/styles.css';
 
 const config = getDefaultConfig({
   appName: 'No-Loss Lottery',
-  projectId: process.env.NEXT_PUBLIC_WALLET_CONNECT_ID!,
+  projectId: import.meta.env.VITE_WALLET_CONNECT_ID,
   chains: [mainnet],
-  ssr: true,
 });
 
 const queryClient = new QueryClient();
 
-export function Providers({ children }: { children: React.ReactNode }) {
+export function Providers({ children }: { children: ReactNode }) {
   return (
     <WagmiProvider config={config}>
       <QueryClientProvider client={queryClient}>

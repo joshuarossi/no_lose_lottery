@@ -1,5 +1,3 @@
-'use client';
-
 import { useState } from 'react';
 import { useAccount, useReadContract, useWriteContract, useWaitForTransactionReceipt, usePublicClient } from 'wagmi';
 import { parseUnits } from 'viem';

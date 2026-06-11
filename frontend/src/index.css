@@ -1,0 +1,9 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: 'Geist', sans-serif;
+}
+
+body {
+  font-family: 'Geist', sans-serif;
+}
